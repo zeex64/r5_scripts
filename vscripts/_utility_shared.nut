@@ -112,9 +112,16 @@ struct
 	//float functionref()			 getDeathCamTimeOverride
 	//float functionref()			 getDeathCamSpectateTimeOverride
 	array<string>				 nonInstalledModsTracked
+	array<void functionref()>	 sharedInitCallbacks
 
 	//UpdraftTriggerSettings&      updraftSettings = { ... }
 } file
+
+void function RegisterUtilitySharedInitCallback( void functionref() callbackFunc )
+{
+	Assert( !file.sharedInitCallbacks.contains( callbackFunc ) )
+	file.sharedInitCallbacks.append( callbackFunc )
+}
 
 void function Utility_Shared_Init()
 {
@@ -230,8 +237,8 @@ void function InitWeaponScripts()
 	if( Playlist() != ePlaylists.fs_1v1 && Playlist() != ePlaylists.fs_lgduels_1v1  && Playlist() != ePlaylists.fs_scenarios )
 		MpWeaponEmoteProjector_Init()
 	MpSpaceElevatorAbility_Init()
-	if ( Playlist() != ePlaylists.fs_infected )
-		Clickweapon_Init() //Lightning Gun
+	foreach ( void functionref() callbackFunc in file.sharedInitCallbacks )
+		callbackFunc()
 	
 	//(kral) wip abilities
 	ShLobaPassiveEyeForQuality_LevelInit()				// Loba Passive

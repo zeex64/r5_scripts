@@ -126,14 +126,6 @@ const table<string, int> gameModesStringToIdMap = {
 
 	[ MENUFALL ]          = eGameModes.MENUFALL_ID,
 	[ CUSTOM_CTF ]        = eGameModes.CUSTOM_CTF_ID,
-
-	[ fs_dm ]             = eGameModes.FS_DM_ID,
-	[ fs_aimtrainer ]     = eGameModes.FS_AIMTRAINER_ID,
-	[ fs_prophunt ]       = eGameModes.FS_PROPHUNT_ID,
-	[ fs_duckhunt ]       = eGameModes.FS_DUCKHUNT_ID,
-	[ fs_infected ]       = eGameModes.FS_INFECTED_ID,
-	[ fs_snd ]            = eGameModes.FS_SND_ID,
-	[ fs_apexkart ]            = eGameModes.FS_APEXKART_ID,
 	[ WINTEREXPRESS ]            = eGameModes.WINTEREXPRESS_ID
 }
 
@@ -190,40 +182,6 @@ void function GameModes_Init()
 	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_PILOT_KILLS", PGS_PILOT_KILLS, 2 )
 	GameMode_SetColor( gameMode, [147, 204, 57, 255] )
 	#endif
-
-	
-	gameMode = fs_dm
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_dm" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	
-	#if !UI
-	if( Playlist() == ePlaylists.fs_lgduels_1v1 )
-		GameMode_AddScoreboardColumnData( gameMode, "Accuracy", PGS_DEATHS, 3 )
-	else if( Playlist() == ePlaylists.fs_scenarios )
-		GameMode_AddScoreboardColumnData( gameMode, "Wins", PGS_DEATHS, 2 )
-	else
-		GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_DEATHS", PGS_DEATHS, 2 )
-	#endif
-
-	#if !UI
-		if( Playlist() == ePlaylists.fs_dm_oddball || Playlist() == ePlaylists.fs_haloMod_oddball )
-			GameMode_AddScoreboardColumnData( gameMode, "Oddball Score", PGS_ASSISTS, 5 )
-		else if( Playlist() == ePlaylists.fs_scenarios )
-			GameMode_AddScoreboardColumnData( gameMode, "Score", PGS_ASSISTS, 3 )
-		else
-			GameMode_AddScoreboardColumnData( gameMode, "Damage", PGS_ASSISTS, 5 )
-		
-		GameMode_AddScoreboardColumnData( gameMode, "Latency", PGS_ASSISTS, 3 )
-	#endif
-
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-	
 	gameMode = CUSTOM_CTF
 	GameMode_Create( gameMode )
 	GameMode_SetName( gameMode, "custom_ctf" )
@@ -240,90 +198,6 @@ void function GameModes_Init()
 		GameMode_AddScoreboardColumnData( gameMode, "Latency", PGS_ASSISTS, 3 )
 	#endif
 	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	gameMode = fs_aimtrainer
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_aimtrainer" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_DEATHS", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	gameMode = fs_prophunt
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_prophunt" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_DEATHS", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	gameMode = fs_duckhunt
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_duckhunt" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_DEATHS", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	gameMode = fs_infected
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_infected" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_DEATHS", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	gameMode = fs_snd
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_snd" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "Planted", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-
-	#if !UI
-		GameMode_AddScoreboardColumnData( gameMode, "Defused", PGS_ASSISTS, 2 )
-		GameMode_AddScoreboardColumnData( gameMode, "Latency", PGS_ASSISTS, 2 )
-	#endif
-
-	gameMode = fs_apexkart
-	GameMode_Create( gameMode )
-	GameMode_SetName( gameMode, "fs_apexkart" )
-	GameMode_SetGameModeAnnouncement( gameMode, "phunt_modeDesc" )
-	GameMode_SetDesc( gameMode, "#PL_pilot_hunter_hint" )
-	GameMode_SetIcon( gameMode, $"ui/menu/playlist/tdm" )
-	GameMode_SetDefaultScoreLimits( gameMode, 50, 0 )
-	GameMode_SetDefaultTimeLimits( gameMode, 15, 0.0 )
-	GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_KILLS", PGS_PILOT_KILLS, 2 )
-	GameMode_AddScoreboardColumnData( gameMode, "Planted", PGS_DEATHS, 2 )
-	//GameMode_AddScoreboardColumnData( gameMode, "#SCOREBOARD_ASSISTS", PGS_ASSISTS, 2 )
-	GameMode_SetColor( gameMode, [212, 83, 152, 255] )
-	
 	gameMode = WINTEREXPRESS
 	GameMode_Create( gameMode )
 	GameMode_SetName( gameMode, "winterexpress" )
@@ -744,3 +618,4 @@ float function GameMode_GetLoadoutSelectTime()
 {
 	return GetCurrentPlaylistVarFloat( "pick_loadout_time", 5.0 )
 }
+

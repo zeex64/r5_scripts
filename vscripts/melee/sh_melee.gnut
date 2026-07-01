@@ -40,6 +40,12 @@ global function CodeCallback_IsValidMeleeAttackTarget
 global function CodeCallback_OnMeleeAttackAnimEvent
 global function Melee_Attack
 global function GetMeleeAttackLungeTarget
+global function RegisterCustomMeleePressedCallback
+global function RegisterCustomMeleeVictimHitOverrideCallback
+global function RegisterCustomMeleeHeavyHitCallback
+global function RegisterCustomMeleeStartActivityCallback
+global function RegisterCustomMeleeShouldSkipLungeCallback
+global function RegisterCustomMeleeAttackAnimEventCallback
 #endif
 
 #if SERVER
@@ -83,6 +89,13 @@ struct FileStruct_LifetimeLevel
 	table<ItemFlavor, ItemFlavor> meleeSkinCharacterMap
 
 	table<ItemFlavor, int> cosmeticFlavorSortOrdinalMap
+
+	array<bool functionref( entity, entity, entity, entity )> customMeleePressedCallbacks
+	array<bool functionref( entity, entity, entity, vector, entity )> customMeleeVictimHitOverrideCallbacks
+	array<void functionref( entity, entity )> customMeleeHeavyHitCallbacks
+	array<void functionref( entity, entity )> customMeleeStartActivityCallbacks
+	array<bool functionref( entity, entity )> customMeleeShouldSkipLungeCallbacks
+	array<bool functionref( entity, entity, table )> customMeleeAttackAnimEventCallbacks
 }
 FileStruct_LifetimeLevel& fileLevel
 
@@ -100,6 +113,100 @@ void function MeleeShared_Init()
 	fileLevel = newFileLevel
 
 	AddCallback_OnItemFlavorRegistered( eItemType.character, OnItemFlavorRegistered_Character )
+}
+#endif
+
+#if SERVER || CLIENT
+void function RegisterCustomMeleePressedCallback( bool functionref( entity, entity, entity, entity ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleePressedCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleePressedCallbacks.append( callbackFunc )
+}
+
+void function RegisterCustomMeleeVictimHitOverrideCallback( bool functionref( entity, entity, entity, vector, entity ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleeVictimHitOverrideCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleeVictimHitOverrideCallbacks.append( callbackFunc )
+}
+
+void function RegisterCustomMeleeHeavyHitCallback( void functionref( entity, entity ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleeHeavyHitCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleeHeavyHitCallbacks.append( callbackFunc )
+}
+
+void function RegisterCustomMeleeStartActivityCallback( void functionref( entity, entity ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleeStartActivityCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleeStartActivityCallbacks.append( callbackFunc )
+}
+
+void function RegisterCustomMeleeShouldSkipLungeCallback( bool functionref( entity, entity ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleeShouldSkipLungeCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleeShouldSkipLungeCallbacks.append( callbackFunc )
+}
+
+void function RegisterCustomMeleeAttackAnimEventCallback( bool functionref( entity, entity, table ) callbackFunc )
+{
+	Assert( !fileLevel.customMeleeAttackAnimEventCallbacks.contains( callbackFunc ) )
+	fileLevel.customMeleeAttackAnimEventCallbacks.append( callbackFunc )
+}
+
+bool function TryCustomMeleePressedCallbacks( entity attacker, entity meleeInputWeapon, entity meleeAttackWeapon, entity weapon )
+{
+	foreach ( bool functionref( entity, entity, entity, entity ) callbackFunc in fileLevel.customMeleePressedCallbacks )
+	{
+		if ( callbackFunc( attacker, meleeInputWeapon, meleeAttackWeapon, weapon ) )
+			return true
+	}
+
+	return false
+}
+
+bool function TryCustomMeleeVictimHitOverrideCallbacks( entity weapon, entity attacker, entity target, vector endPosition, entity meleeAttackWeapon )
+{
+	foreach ( bool functionref( entity, entity, entity, vector, entity ) callbackFunc in fileLevel.customMeleeVictimHitOverrideCallbacks )
+	{
+		if ( callbackFunc( weapon, attacker, target, endPosition, meleeAttackWeapon ) )
+			return true
+	}
+
+	return false
+}
+
+void function RunCustomMeleeHeavyHitCallbacks( entity attacker, entity target )
+{
+	foreach ( void functionref( entity, entity ) callbackFunc in fileLevel.customMeleeHeavyHitCallbacks )
+		callbackFunc( attacker, target )
+}
+
+void function RunCustomMeleeStartActivityCallbacks( entity attacker, entity meleeAttackWeapon )
+{
+	foreach ( void functionref( entity, entity ) callbackFunc in fileLevel.customMeleeStartActivityCallbacks )
+		callbackFunc( attacker, meleeAttackWeapon )
+}
+
+bool function ShouldCustomMeleeSkipLunge( entity attacker, entity meleeAttackWeapon )
+{
+	foreach ( bool functionref( entity, entity ) callbackFunc in fileLevel.customMeleeShouldSkipLungeCallbacks )
+	{
+		if ( callbackFunc( attacker, meleeAttackWeapon ) )
+			return true
+	}
+
+	return false
+}
+
+bool function TryCustomMeleeAttackAnimEventCallbacks( entity attacker, entity meleeAttackWeapon, table legacyTraceResults )
+{
+	foreach ( bool functionref( entity, entity, table ) callbackFunc in fileLevel.customMeleeAttackAnimEventCallbacks )
+	{
+		if ( callbackFunc( attacker, meleeAttackWeapon, legacyTraceResults ) )
+			return true
+	}
+
+	return false
 }
 #endif
 
@@ -441,69 +548,8 @@ void function CodeCallback_OnMeleePressed( entity attacker, entity meleeInputWea
 		return
 
 	bool shouldstartattack = false
-	if( IsValid( weaponx ) && weaponx.GetWeaponClassName() == "mp_weapon_titan_sword" && !attacker.p.isSecondaryMeleeAttack )
-	{
-		printt( "CUSTOM MELEE PRIMARY - CodeCallback_OnMeleePressed" )
-		if( TitanSword_Dash_TryDash( attacker, weaponx ) )
-		{
-			attacker.PlayerMelee_EndAttack()
-			weaponx.Raise()
-			return
-		} 
-		else if ( TitanSword_Slam_TrySlam( attacker, weaponx ) )
-		{
-		
-		} 
-		else if ( TitanSword_Heavy_TryHeavyAttack( attacker, weaponx ) )
-		{
-			TitanSword_TryMultiAttack( attacker, weaponx )
-		}
-
-		attacker.PlayerMelee_StartAttack( PLAYER_MELEE_STATE_HUMAN_KICK_ATTACK )
-		
-		#if SERVER
-			meleeAttackWeapon.EmitWeaponNpcSound_DontUpdateLastFiredTime( 200, 0.2 )
-		#endif
-		
-		attacker.SetSelectedOffhand( eActiveInventorySlot.mainHand, meleeAttackWeapon )
-		attacker.p.isSecondaryMeleeAttack = false
-		
+	if( IsValid( weaponx ) && TryCustomMeleePressedCallbacks( attacker, meleeInputWeapon, meleeAttackWeapon, weaponx ) )
 		return
-	}
-	else if( IsValid( weaponx ) && weaponx.GetWeaponClassName() == "mp_weapon_titan_sword" && attacker.p.isSecondaryMeleeAttack )
-	{
-		if( !weaponx.IsReadyToFire() )
-			return
-
-		printt( "CUSTOM MELEE SECONDARY - CodeCallback_OnMeleePressed" )
-		if( TitanSword_Launcher_TryLauncher( attacker, weaponx ) )
-		{
-			shouldstartattack = true
-		} 
-		else
-		{
-			//Light attack
-			weaponx.RemoveMod( "heavy_melee" )
-			meleeAttackWeapon.RemoveMod( "heavy_melee"  )
-			weaponx.AddMod( "super_melee" )
-			meleeAttackWeapon.AddMod( "super_melee" )
-
-			shouldstartattack = true
-		}
-
-		if( !shouldstartattack )
-			return
-
-		attacker.PlayerMelee_StartAttack( PLAYER_MELEE_STATE_HUMAN_KICK_ATTACK )
-		
-		#if SERVER
-			meleeAttackWeapon.EmitWeaponNpcSound_DontUpdateLastFiredTime( 200, 0.2 )
-		#endif
-		
-		attacker.SetSelectedOffhand( eActiveInventorySlot.mainHand, meleeAttackWeapon )
-		attacker.p.isSecondaryMeleeAttack = false
-		return
-	}		
 
 	#if SERVER
 	if( GetCurrentPlaylistVarBool( "firingrange_aimtrainerbycolombia", false ) )
@@ -621,13 +667,7 @@ void function CodeCallback_OnMeleeStartActivity( entity attacker, entity meleeAt
 	else if ( !IsValid( attacker ) || !IsValid( meleeAttackWeapon ) || !attacker.PlayerMelee_IsAttackActive() ) 
 		return // todo(dw): workaround for R5DEV-53982
 
-	#if CLIENT
-	if( Flowstate_IsHaloMode() )
-	{
-		FS_ForceDestroyCustomAdsOverlay()
-		GetLocalClientPlayer().ClientCommand( "-zoom" )
-	}
-	#endif
+	RunCustomMeleeStartActivityCallbacks( attacker, meleeAttackWeapon )
 	
 	#if SERVER
 	const float STUN_EFFECT_CUTOFF = 0.05
@@ -635,7 +675,7 @@ void function CodeCallback_OnMeleeStartActivity( entity attacker, entity meleeAt
 	bool movestunBlocked = (movestunEffect > STUN_EFFECT_CUTOFF)
 	if ( !movestunBlocked )
 	{
-		if( meleeAttackWeapon.GetWeaponClassName() == "melee_titan_sword" && !FS_TitanSword_ModsShouldTriggerLunge( attacker, meleeAttackWeapon ) )
+		if( ShouldCustomMeleeSkipLunge( attacker, meleeAttackWeapon ) )
 			return
 
 		entity lungeTarget = GetMeleeAttackLungeTarget( attacker, meleeAttackWeapon )
@@ -732,21 +772,8 @@ void function CodeCallback_OnMeleeAttackAnimEvent( entity attacker, entity melee
 		return IsValidMeleeAttackTarget( attacker, null, meleeAttackWeapon, target )
 	}) )
 
-	//Titan sword hook
-	if ( GetPlayerMeleeOffhandWeapon( attacker ) ) //Gets titan sword offhand
-	{
-		int currentUsedSlot = SURVIVAL_GetActiveWeaponSlot( attacker )
-		entity weaponx
-		if( currentUsedSlot != -1 )
-			weaponx = attacker.GetNormalWeapon( currentUsedSlot  )
-
-		if( !IsValid( weaponx ) || weaponx.GetWeaponClassName() != "mp_weapon_titan_sword" )
-			return
-
-		printt( "Sent to Melee_Attack() - Sh_melee - Titan Sword" )
-		Melee_Attack( attacker, meleeAttackWeapon, legacyTraceResults )
+	if ( TryCustomMeleeAttackAnimEventCallbacks( attacker, meleeAttackWeapon, legacyTraceResults ) )
 		return
-	}
 
 	entity target         = expect entity(legacyTraceResults.ent)
 	vector endPosition    = expect vector(legacyTraceResults.position)
@@ -978,45 +1005,8 @@ void function Melee_Attack( entity attacker, entity meleeAttackWeapon, table leg
 
 		bool shouldCut = false
 		bool isLightAttack = false
-		if( weaponx.HasMod( "launcher" ) )
-		{
-			printt( "LAUNCHER VICTIM OVERRIDE", Time(), attacker.p.launcherStarted )
-			if( target.IsPlayer() )
-			{
-				target.GrappleDetach()
-			}
-
-			TitanSword_Launcher_VictimHitOverride( weaponx, attacker, target, endPosition )
-			attacker.p.targetsForAoeDamage.clear()
+		if( TryCustomMeleeVictimHitOverrideCallbacks( weaponx, attacker, target, endPosition, meleeAttackWeapon ) )
 			return
-		}
-
-		if( !target.IsOnGround() && !attacker.IsOnGround() && weaponx.HasMod( "slam" ) )
-		{
-			printt( "SLAM VICTIM OVERRIDE ON AIR" )
-			TitanSword_Slam_VictimHitOverride( weaponx, attacker, target, false )
-
-			attacker.PlayerMelee_EndAttack()
-			attacker.GrappleDetach()
-			return
-		}
-
-		if( meleeAttackWeapon.HasMod( "super_melee" ) && !meleeAttackWeapon.HasMod( "heavy_melee" ) )
-		{
-			printt( "SUPER MELEE VICTIM OVERRIDE" )
-			if( target.IsPlayer() )
-			{
-				target.GrappleDetach()
-			}
-
-			TitanSword_Light_VictimHitOverride( weaponx, attacker, target, <0,0,0> )
-
-			#if SERVER
-			damageForce   = <0,0,0> // AnglesToForward( attacker.EyeAngles() ) * weaponx.GetWeaponDamageForce()
-			#endif
-
-			shouldCut = true
-		}		
 
 		if( IsDoor( target ) )
 		{
@@ -1066,7 +1056,7 @@ void function Melee_Attack( entity attacker, entity meleeAttackWeapon, table leg
 				knockbackMagnitude	= TITANSWORD_MELEE_KNOCKBACK_SCALE
 				#if SERVER
 				if ( !IsFriendlyTeam( attacker.GetTeam(), target.GetTeam() ) )
-					FS_TitanSword_ReduceSuperCooldown( attacker, 2 )
+					RunCustomMeleeHeavyHitCallbacks( attacker, target )
 				#endif
 			}
 			else if( weaponx.HasMod( "launcher" ) )
@@ -1145,5 +1135,3 @@ void function DEV_UpdatePlayerMeleeWeaponCosmetics( entity player, ItemFlavor un
 	// 	SURVIVAL_TryGivePlayerDefaultMeleeWeapons( player )
 }
 #endif // SERVER
-
-

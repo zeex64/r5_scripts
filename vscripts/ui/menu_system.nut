@@ -148,18 +148,10 @@ void function SetHunterFunct()
 
 void function OpenWeaponSelector()
 {
-	var menu = GetMenu("FRChallengesSettingsWpnSelector")
-	var child = Hud_GetChild( menu , "Title" )
-	Hud_SetColor( menu, 255, 255, 0, 255 )
-	thread FancyLabelFadeIn( menu, child, 200, 1000, true, .40, false, 0, "", false )
-	Hud_SetColorBG( menu, 0, 0, 0, 0 )		
-	RunClientScript("OpenTDMWeaponSelectorUI")
-	thread PulsateElem( menu, child, 255, 25, 2.0 )
 }
 
 void function OpenRecordingsMenu()
 {
-	UI_Open1v1CoachingMenu()
 }
 
 void function InitSystemPanel( var panel )
@@ -299,7 +291,7 @@ void function InitSystemPanel( var panel )
 	file.OpenMOTD[ panel ].activateFunc = OpenMOTD	
 	
 	file.OpenScenariosStandings[ panel ].label = "#FS_SCENARIOS_STANDINGS"
-	file.OpenScenariosStandings[ panel ].activateFunc = UI_OpenScenariosStandingsMenu	
+	file.OpenScenariosStandings[ panel ].activateFunc = FlowstateMenuOptionUnavailable
 	
 	file.OpenChampionCard[ panel ].label = "#FS_OPEN_CHAMPION"
 	file.OpenChampionCard[ panel ].activateFunc = OpenChampionCard	
@@ -336,11 +328,8 @@ void function UpdateSystemPanel( var panel )
 {	
 	//entity player = GetLocalClientPlayer()
 	
-	//temp workaround, not the best place for this tbh
-	if( IsConnected() && Playlist() != ePlaylists.fs_aimtrainer )
+	if( IsConnected() )
 		file.lobbyReturnButtonData[ panel ].label = "#RETURN_TO_LOBBY"
-	else if( IsConnected() && Playlist() == ePlaylists.fs_aimtrainer )
-		file.lobbyReturnButtonData[ panel ].label = "#FS_EXIT_AIM_TRAINER"
 	file.lobbyReturnButtonData[ panel ].activateFunc = LeaveDialog
 
 	foreach ( index, button in file.buttons[ panel ] )
@@ -354,46 +343,11 @@ void function UpdateSystemPanel( var panel )
 
 		SetButtonData( panel, buttonIndex++, file.settingsButtonData[ panel ] )
 		
-		if( Playlist() == ePlaylists.fs_dm && Playlist() != ePlaylists.fs_realistic_ttv )
-			SetButtonData( panel, buttonIndex++, file.ToggleScoreboardFocus[ panel ] )
-		
-		if( Playlist() == ePlaylists.fs_realistic_ttv && GetCurrentPlaylistVarBool( "realistic_enable_spectate", true ) )
-			SetButtonData( panel, buttonIndex++, file.RealisticModeSpectate[ panel ] )
-
-		if( uiGlobal.is1v1GameType && Playlist() != ePlaylists.fs_1v1_coaching ) //initialized after level load
-		{
-			// SetButtonData( panel, buttonIndex++, file.Toggle1v1ScoreboardFocus[ panel ] )
-			SetButtonData( panel, buttonIndex++, file.ToggleRest[ panel ] )
-			SetButtonData( panel, buttonIndex++, file.OpenWeaponsMenu[ panel ] )
-		} 
-		else if( Playlist() == ePlaylists.fs_1v1_coaching )
-		{
-			if( GetGlobalNetBool( "FS_Coaching_IsPlayingRecording" ) && uiGlobal.bIsServerAdmin )
-			{
-				SetButtonData( panel, buttonIndex++, file.CoachingStartAgain[ panel ] )
-				SetButtonData( panel, buttonIndex++, file.CoachingStop[ panel ] )
-			}
-			
-			SetButtonData( panel, buttonIndex++, file.OpenRecordingsMenu[ panel ] )
-			SetButtonData( panel, buttonIndex++, file.OpenWeaponsMenu[ panel ] )
-		}
-		else if( Playlist() == ePlaylists.fs_movementrecorder || Playlist() == ePlaylists.fs_realistic_ttv )
-		{
-			SetButtonData( panel, buttonIndex++, file.OpenWeaponsMenu[ panel ] )
-		}
-		else if( Playlist() == ePlaylists.fs_scenarios )
-		{
-			SetButtonData( panel, buttonIndex++, file.ToggleRest[ panel ] )
-		}
-		
 		if( IsValidModeForLegendSelectButton() )
 			SetButtonData( panel, buttonIndex++, file.LegendSelect[ panel ] )
-		
+
 		if( Flowstate_IsTrackerSupportedMode() && UIVarExists( "tracker_enabled" ) && GetUIVar( null, "tracker_enabled" ) )
 			SetButtonData( panel, buttonIndex++, file.OpenChampionCard[ panel ] )
-
-		if( Playlist() == ePlaylists.fs_lgduels_1v1 || Playlist() == ePlaylists.fs_dm_fast_instagib )		
-			SetButtonData( panel, buttonIndex++, file.OpenLGDuelsSettingsData[ panel ] )
 		
 		if ( IsFiringRangeGameMode() && !uiGlobal.isAimTrainer )
 		{
@@ -403,55 +357,13 @@ void function UpdateSystemPanel( var panel )
 			if ( (GetTeamSize( GetTeam() ) > 1) && FiringRangeHasFriendlyFire() )
 				SetButtonData( panel, buttonIndex++, file.friendlyFireButtonData[ panel ] )
 		}
-		if( Playlist() == ePlaylists.fs_dm && !uiGlobal.playlistbool_flowstate_1v1mode )
-		{
-			SetButtonData( panel, buttonIndex++, file.spectateButtonData[ panel ] )
-			SetButtonData( panel, buttonIndex++, file.respawnButtonData[ panel ] )
-		}
-		if( Playlist() == ePlaylists.fs_movementgym )
-		{
-			SetButtonData( panel, buttonIndex++, file.MGsettingsButtonData[ panel ] )
-			SetButtonData( panel, buttonIndex++, file.hubButtonData[ panel ] )
-		}
-		if( Playlist() == ePlaylists.fs_movementrecorder )
-		{
-			SetButtonData( panel, buttonIndex++, file.DestroyDummies[ panel ] )
-			
-			if( uiGlobal.bIsServerAdmin )
-			{	
-				SetButtonData( panel, buttonIndex++, file.DestroyDummiesAdmin[ panel ] )
-			}
-		}
-		if( Playlist() == ePlaylists.fs_scenarios )
-		{
-			SetButtonData( panel, buttonIndex++, file.OpenScenariosStandings[ panel ] )
-		}
-
-		if( GetCurrentPlaylistVarBool( "enable_motd", true ) && Playlist() != ePlaylists.fs_1v1_coaching && Playlist() != ePlaylists.fs_haloMod_survival )
+		if( GetCurrentPlaylistVarBool( "enable_motd", true ) )
 			SetButtonData( panel, buttonIndex++, file.OpenMOTD[ panel ] )
-		
-		// if( GetCurrentPlaylistName() == "fs_duckhunt" && IsConnected() && file.SETHUNTERALLOWED )
-		// {
-			// SetButtonData( panel, buttonIndex++, file.SetHunterButtonData[ panel ] )
-		// }
-		
-		if( Playlist() != ePlaylists.fs_aimtrainer )
-		{
-			if ( IsSurvivalTraining() || IsFiringRangeGameMode() )
-				SetButtonData( panel, buttonIndex++, file.lobbyReturnButtonData[ panel ] )
-			else
-				SetButtonData( panel, buttonIndex++, file.leaveMatchButtonData[ panel ] )
-		} 
+
+		if ( IsSurvivalTraining() || IsFiringRangeGameMode() )
+			SetButtonData( panel, buttonIndex++, file.lobbyReturnButtonData[ panel ] )
 		else
-		{
-			if(ISAIMTRAINER)
-				SetButtonData( panel, buttonIndex++, file.lobbyReturnButtonData[ panel ] )
-			else
-			{
-				// SetButtonData( panel, buttonIndex++, file.OpenValkSimulatorSettingsData[ panel ] )
-				SetButtonData( panel, buttonIndex++, file.ExitChallengeButtonData[ panel ] )
-			}
-		}
+			SetButtonData( panel, buttonIndex++, file.leaveMatchButtonData[ panel ] )
 	}
 	else
 	{
@@ -481,61 +393,9 @@ void function UpdateSystemPanel( var panel )
 	
 	if( IsConnected() )
 	{
-		switch( Playlist() )
-		{
-			case ePlaylists.fs_haloMod_survival:
-			msgonbottom = "Halo Mod Battle Royale - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_aimtrainer:
-			msgonbottom = "Flowstate Aim Trainer by @CafeFPS"
-			break
+		if( Playlist() == ePlaylists.winterexpress )
+			msgonbottom = "Winter Express - Ping: " + MyPing() + " ms."
 
-			case ePlaylists.fs_scenarios:
-			msgonbottom = "Flowstate Zone Wars - Ping: " + MyPing() + " ms."
-			break
-
-			case ePlaylists.fs_1v1:
-			case ePlaylists.fs_vamp_1v1:
-			case ePlaylists.fs_1v1_headshots_only:
-			msgonbottom = "Flowstate 1V1 - Ping: " + MyPing() + " ms."
-			break
-
-			case ePlaylists.fs_movementrecorder:
-			msgonbottom = "FS Movement Recorder - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_snd:
-			msgonbottom = "Flowstate S&D - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.winterexpress:
-			msgonbottom = "FS Winter Express - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_dm:
-			msgonbottom = "FS DM - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_realistic_ttv:
-			msgonbottom = "Realistic TTV - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_lgduels_1v1:
-			msgonbottom = "Flowstate LGDuels - Ping: " + MyPing() + " ms."
-			break
-			
-			case ePlaylists.fs_dm_fast_instagib:
-			msgonbottom = "Cafe's Instagib - Ping: " + MyPing() + " ms."
-			break
-
-			case ePlaylists.fs_haloMod:
-			case ePlaylists.fs_haloMod_ctf:
-			case ePlaylists.fs_haloMod_oddball:
-			msgonbottom = "FS Halo Mod - Ping: " + MyPing() + " ms."
-			break
-		}
-		
 		if( IsConnected() && GetCurrentPlaylistVarBool( "is_practice_map", false ) )
 			msgonbottom = "Practice Map - Ping: " + MyPing() + " ms."
 	}
@@ -568,12 +428,6 @@ void function SetButtonData( var panel, int buttonIndex, ButtonData buttonData )
 
 void function OnSystemMenu_Close()
 {
-	// if( ISAIMTRAINER && IsConnected() && Playlist() == ePlaylists.fs_aimtrainer )
-	// {
-		// printt( "uiGlobal.bIsLeavingMatch is:", uiGlobal.bIsLeavingMatch )
-		// CloseAllMenus()
-		// RunClientScript( "ServerCallback_OpenFRChallengesMainMenu", PlayerKillsForChallengesUI )
-	// }
 }
 
 
@@ -581,12 +435,6 @@ void function OnSystemMenu_NavigateBack()
 {
 	Assert( GetActiveMenu() == file.menu )
 	CloseActiveMenu()
-	
-	// if( ISAIMTRAINER && IsConnected() && Playlist() == ePlaylists.fs_aimtrainer )
-	// {
-		// CloseAllMenus()
-		// RunClientScript("ServerCallback_OpenFRChallengesMainMenu", PlayerKillsForChallengesUI )
-	// }
 }
 
 
@@ -636,17 +484,17 @@ void function ShowScoreboard_System()
 
 void function Toggle1v1Scoreboard_System()
 {
-	RunClientScript( "Toggle1v1Scoreboard" )
+	FlowstateMenuOptionUnavailable()
 }
 
 void function OpenLGDuelsSettings_System()
 {
-	OpenLGDuelsSettings()
+	FlowstateMenuOptionUnavailable()
 }
 
 void function OpenValkSimulatorSettings_System()
 {
-	OpenValkSimulatorSettings()
+	FlowstateMenuOptionUnavailable()
 }
 
 void function OpenLockCurrent1v1Enemy_System()
@@ -692,6 +540,10 @@ void function OpenCoachingStartAgain()
 void function OpenCoachingStop()
 {
 	ClientCommand( "coaching_stop" )
+}
+
+void function FlowstateMenuOptionUnavailable()
+{
 }
 	
 void function OpenChampionCard()
@@ -828,18 +680,6 @@ bool function ShouldShowDevMenu()
 
 bool function IsValidModeForLegendSelectButton()
 {
-	if( uiGlobal.is1v1GameType && Playlist() != ePlaylists.fs_1v1_coaching )
-		return true 
-		
-	int currentPlayListEnumId = Playlist()
-	switch( currentPlayListEnumId )
-	{
-		case ePlaylists.fs_realistic_ttv:
-		//
-		
-		return true
-	}
-	
 	if( IsDevGamemode() )
 		return true 
 		

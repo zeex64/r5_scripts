@@ -72,6 +72,10 @@ global function RegisterUseFunctionForItem
 global function OnLocalPlayerPickedUpItem
 
 global function TryUpdateGroundList
+global function RegisterGroundActionOverrideCallback
+global function RegisterSurvivalDeathBoxOpenedCallback
+global function RegisterSurvivalInventoryTrackEndCallback
+global function RegisterShouldSuppressHealHintInventoryCallback
 
 global enum eGroundListBehavior
 {
@@ -116,6 +120,10 @@ struct {
 	float lastHealHintDisplayTime
 	array<entity> lastLoot
 	table<string, string> triggerBinds
+	array<bool functionref( entity, string, int, string )> groundActionOverrideCallbacks
+	array<void functionref( entity, entity )> survivalDeathBoxOpenedCallbacks
+	array<void functionref( entity )> survivalInventoryTrackEndCallbacks
+	array<bool functionref( entity )> shouldSuppressHealHintCallbacks
 } file
 
 
@@ -141,6 +149,64 @@ void function Cl_Survival_InventoryInit()
 
 	AddLocalPlayerTookDamageCallback( TryCloseSurvivalInventoryFromDamage )
 	AddLocalPlayerTookDamageCallback( ShowHealHint )
+}
+
+void function RegisterGroundActionOverrideCallback( bool functionref( entity, string, int, string ) callbackFunc )
+{
+	Assert( !file.groundActionOverrideCallbacks.contains( callbackFunc ) )
+	file.groundActionOverrideCallbacks.append( callbackFunc )
+}
+
+void function RegisterSurvivalDeathBoxOpenedCallback( void functionref( entity, entity ) callbackFunc )
+{
+	Assert( !file.survivalDeathBoxOpenedCallbacks.contains( callbackFunc ) )
+	file.survivalDeathBoxOpenedCallbacks.append( callbackFunc )
+}
+
+void function RegisterSurvivalInventoryTrackEndCallback( void functionref( entity ) callbackFunc )
+{
+	Assert( !file.survivalInventoryTrackEndCallbacks.contains( callbackFunc ) )
+	file.survivalInventoryTrackEndCallbacks.append( callbackFunc )
+}
+
+void function RegisterShouldSuppressHealHintInventoryCallback( bool functionref( entity ) callbackFunc )
+{
+	Assert( !file.shouldSuppressHealHintCallbacks.contains( callbackFunc ) )
+	file.shouldSuppressHealHintCallbacks.append( callbackFunc )
+}
+
+bool function TryGroundActionOverrideCallbacks( entity lootEnt, string guid, int extraFlags, string boxString )
+{
+	foreach ( bool functionref( entity, string, int, string ) callbackFunc in file.groundActionOverrideCallbacks )
+	{
+		if ( callbackFunc( lootEnt, guid, extraFlags, boxString ) )
+			return true
+	}
+
+	return false
+}
+
+void function RunSurvivalDeathBoxOpenedCallbacks( entity player, entity deathBox )
+{
+	foreach ( void functionref( entity, entity ) callbackFunc in file.survivalDeathBoxOpenedCallbacks )
+		callbackFunc( player, deathBox )
+}
+
+void function RunSurvivalInventoryTrackEndCallbacks( entity player )
+{
+	foreach ( void functionref( entity ) callbackFunc in file.survivalInventoryTrackEndCallbacks )
+		callbackFunc( player )
+}
+
+bool function ShouldSuppressHealHintInventory( entity player )
+{
+	foreach ( bool functionref( entity ) callbackFunc in file.shouldSuppressHealHintCallbacks )
+	{
+		if ( callbackFunc( player ) )
+			return true
+	}
+
+	return false
 }
 
 
@@ -389,18 +455,8 @@ void function GroundAction( int lootAction, string guid, bool isAltAction, bool 
 	if ( lootEnt.GetNetworkedClassName() != "prop_survival" )
 		return
 
-	if( Gamemode() == eGamemodes.fs_aimtrainer ) //&& 
-	{
-		LootData lootData = SURVIVAL_Loot_GetLootDataByIndex( lootEnt.GetSurvivalInt() )
-		
-		if(lootData.ref != "armor_pickup_lv4_all_fast" && lootData.ref != "armor_pickup_lv3" && lootData.ref != "armor_pickup_lv2" ) return
-		
-		RunUIScript( "SurvivalMenu_AckAction" )
-		GetLocalClientPlayer().ClientCommand( "PickupSurvivalItem " + guid + " " + extraFlags + " " + boxString )
-		RunUIScript( "TryCloseSurvivalInventory", null )
-		
+	if( TryGroundActionOverrideCallbacks( lootEnt, guid, extraFlags, boxString ) )
 		return
-	}
 
 	switch ( lootAction )
 	{
@@ -621,9 +677,7 @@ void function SurvivalMenu_Internal( entity player, string uiScript, entity deat
 
 	if ( IsValid( deathBox ) )
 	{
-		if( Gamemode() == eGamemodes.fs_aimtrainer )
-			thread StartUpdatingArmorSwapLastTime()
-		
+		RunSurvivalDeathBoxOpenedCallbacks( player, deathBox )
 		thread TrackDistanceFromDeathBox( player, deathBox )
 	}
 }
@@ -654,9 +708,7 @@ void function TrackDistanceFromDeathBox( entity player, entity deathBox )
 	(
 		void function() : ( player )
 		{
-			if( Gamemode() == eGamemodes.fs_aimtrainer )
-				Signal( player, "StopArmorSwapStopwatch" )
-			
+			RunSurvivalInventoryTrackEndCallbacks( player )
 			if ( Survival_IsGroundlistOpen() )
 				RunUIScript( "TryCloseSurvivalInventory", null )
 		}
@@ -2299,7 +2351,7 @@ void function UpdateHealHint( entity player )
 
 bool function ShouldShowHealHint( entity player )
 {
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival )
+	if( ShouldSuppressHealHintInventory( player ) )
 		return false
 	
 	if ( !IsAlive( player ) )

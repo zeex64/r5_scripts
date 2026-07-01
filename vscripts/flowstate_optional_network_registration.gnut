@@ -1,0 +1,10 @@
+untyped
+
+global function RunOptionalModNetworkRegistrationCallbacks
+
+void function RunOptionalModNetworkRegistrationCallbacks()
+{
+	table rootTable = getroottable()
+	if ( "Flowstate_RegisterRemoteFunctions" in rootTable )
+		rootTable.Flowstate_RegisterRemoteFunctions()
+}

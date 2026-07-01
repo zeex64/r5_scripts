@@ -69,12 +69,6 @@ void function WorldDrawAsset_RegisterAssetDatatable( string dataTblString, bool 
 
 void function RegisterAllAssetDatatables()
 {
-	if( IsFlowstateActive() && Flowstate_IsHaloMode() ) //Todo: Deprecate, halo mod is gone.
-		WorldDrawAsset_RegisterAssetDatatable( "datatable/flowstate_audio.rpak", true )
-		
-	if( fsGlobal.shouldRegisterGrapplesNGunsAudio )
-		WorldDrawAsset_RegisterAssetDatatable( "datatable/grapples_n_guns_audio.rpak", true )
-	
 	//...
 }
 

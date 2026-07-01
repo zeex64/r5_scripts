@@ -28,6 +28,10 @@ global function CreateDeathBoxRui
 
 global function GetHighlightFillAlphaForLoot
 global function HideLootPrompts
+global function RegisterUseSelectedHealthPickupTypeOverrideCallback
+global function RegisterShouldSuppressDeathBoxRuiCallback
+global function RegisterShouldHideSetupSurvivalLootRefCallback
+global function RegisterShouldSuppressHealHintCallback
 
 global const string PING_SOUND_DEFAULT = "ui_mapping_item_1p"
 const float LOOT_PING_DISTANCE = 500.0
@@ -64,6 +68,10 @@ struct {
 	entity currentLootRuiEntity
 
 	var healthUseProgressRui
+	array<bool functionref( entity )> useSelectedHealthPickupTypeOverrideCallbacks
+	array<bool functionref()> shouldSuppressDeathBoxRuiCallbacks
+	array<bool functionref( string )> shouldHideSetupSurvivalLootRefCallbacks
+	array<bool functionref( entity )> shouldSuppressHealHintCallbacks
 
 	var[eLootPromptStyle._COUNT]                lootPromptRui
 	table<int, var[eLootPromptStyle._COUNT]>    lootTypePromptRui
@@ -146,6 +154,74 @@ void function Cl_Survival_LootInit()
 	file.lootTypePromptRui[eLootType.MAINWEAPON][eLootPromptStyle.COMPACT] = compactWeaponPromptRui
 
 	AddCallback_OnRefreshCustomGamepadBinds( OnRefreshCustomGamepadBinds )
+}
+
+void function RegisterUseSelectedHealthPickupTypeOverrideCallback( bool functionref( entity ) callbackFunc )
+{
+	Assert( !file.useSelectedHealthPickupTypeOverrideCallbacks.contains( callbackFunc ) )
+	file.useSelectedHealthPickupTypeOverrideCallbacks.append( callbackFunc )
+}
+
+void function RegisterShouldSuppressDeathBoxRuiCallback( bool functionref() callbackFunc )
+{
+	Assert( !file.shouldSuppressDeathBoxRuiCallbacks.contains( callbackFunc ) )
+	file.shouldSuppressDeathBoxRuiCallbacks.append( callbackFunc )
+}
+
+void function RegisterShouldHideSetupSurvivalLootRefCallback( bool functionref( string ) callbackFunc )
+{
+	Assert( !file.shouldHideSetupSurvivalLootRefCallbacks.contains( callbackFunc ) )
+	file.shouldHideSetupSurvivalLootRefCallbacks.append( callbackFunc )
+}
+
+void function RegisterShouldSuppressHealHintCallback( bool functionref( entity ) callbackFunc )
+{
+	Assert( !file.shouldSuppressHealHintCallbacks.contains( callbackFunc ) )
+	file.shouldSuppressHealHintCallbacks.append( callbackFunc )
+}
+
+bool function TryUseSelectedHealthPickupTypeOverride( entity player )
+{
+	foreach ( bool functionref( entity ) callbackFunc in file.useSelectedHealthPickupTypeOverrideCallbacks )
+	{
+		if ( callbackFunc( player ) )
+			return true
+	}
+
+	return false
+}
+
+bool function ShouldSuppressDeathBoxRui()
+{
+	foreach ( bool functionref() callbackFunc in file.shouldSuppressDeathBoxRuiCallbacks )
+	{
+		if ( callbackFunc() )
+			return true
+	}
+
+	return false
+}
+
+bool function ShouldHideSetupSurvivalLootRef( string ref )
+{
+	foreach ( bool functionref( string ) callbackFunc in file.shouldHideSetupSurvivalLootRefCallbacks )
+	{
+		if ( callbackFunc( ref ) )
+			return true
+	}
+
+	return false
+}
+
+bool function ShouldSuppressHealHint( entity player )
+{
+	foreach ( bool functionref( entity ) callbackFunc in file.shouldSuppressHealHintCallbacks )
+	{
+		if ( callbackFunc( player ) )
+			return true
+	}
+
+	return false
 }
 
 
@@ -260,12 +336,8 @@ int function Survival_Health_GetSelectedHealthPickupType()
 
 void function UseSelectedHealthPickupType( entity player )
 {
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival ) //Make a system aruond this for a third ability, hook UpdateDpadHud as well to show an icon and a cooldown one
-	{
-		printt("Hooked to do something hehe find how to execute the weapon on the consumable slot, so we can add a third ability")
-		ActivateOffhandWeaponByIndex( OFFHAND_SLOT_FOR_CONSUMABLES )
+	if( TryUseSelectedHealthPickupTypeOverride( player ) )
 		return
-	}
 
 	if ( HealthkitWheelToggleEnabled() && IsCommsMenuActive() )
 		return
@@ -422,7 +494,7 @@ void function CreateDeathBoxRui( entity deathBox )
 
 	expect EHI( ehi )
 	
-	if( Gamemode() != eGamemodes.fs_aimtrainer )
+	if( !ShouldSuppressDeathBoxRui() )
 	{
 		clGlobal.levelEnt.Signal( "CreateDeathBoxRui" )
 		clGlobal.levelEnt.EndSignal( "CreateDeathBoxRui" )
@@ -653,7 +725,7 @@ void function Sur_OnUseEntGainFocus( entity ent )
 	}
 	else if ( ent.GetTargetName() == DEATH_BOX_TARGETNAME )
 	{
-		if( Gamemode() != eGamemodes.fs_aimtrainer )
+		if( !ShouldSuppressDeathBoxRui() )
 		{
 			thread CreateDeathBoxRui( ent )
 		}
@@ -1676,11 +1748,8 @@ void function SetupCustomLoot( var categories, bool isAttachment = false)
 		if ( !catTypes.contains( data.lootType ) )
 			continue
 		
-		if ( IsFlowstateActive() )
-		{
-			if( ref == "mp_weapon_titan_sword" )
-				continue
-		}
+		if ( ShouldHideSetupSurvivalLootRef( ref ) )
+			continue
 		
 		if (data.lootType == eLootType.ATTACHMENT && !IsCustomAttachment(data)) continue
 		if (data.lootType == eLootType.MAINWEAPON && !IsCustomWeapon(data)) continue

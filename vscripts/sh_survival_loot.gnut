@@ -140,6 +140,9 @@ global function SURVIVAL_GetCountToFillStack
 global function GetStringForTagId
 
 global function Inventory_RegisterNetworking
+global function AddCallback_ShouldBlockSurvivalLootPickup
+global function AddCallback_ShouldBlockSurvivalPlayerValidState
+global function AddCallback_ShouldSuppressSurvivalAutoPickupOrdnance
 
 #if SERVER
 global function BroadcastItemPickup
@@ -471,6 +474,9 @@ struct
 	}
 	array<string>                                                altModsToRemoveOnDrop = [ "altfire" ]
 	table<string, bool functionref( string, entity ) > conditionalLootChecks
+	array<bool functionref( entity, entity, LootData )> ShouldBlockSurvivalLootPickupCallbacks
+	array<bool functionref( entity )> ShouldBlockSurvivalPlayerValidStateCallbacks
+	array<bool functionref()> ShouldSuppressSurvivalAutoPickupOrdnanceCallbacks
 	
 	//playlist setting conditionals
 	int survival_shields
@@ -612,21 +618,6 @@ void function SURVIVAL_Loot_InitShared()
 		file.healthPickups[ eHealthPickupType.HEALTH_SMALL ] <- healthPickup
 	}
 
-	if( Gamemode() == eGamemodes.fs_snd )
-	{
-		HealthPickup healthPickup
-		{
-			healthPickup.lootData = SURVIVAL_Loot_GetLootDataByRef( "snd_bomb" )
-			healthPickup.interactionTime = 0.0
-			healthPickup.healAmount = 0.0
-			healthPickup.shieldAmount = 0.0
-			healthPickup.healTime = 0.0
-			healthPickup.animName1p = ""//ptpov_health_injector_short"
-		}
-		file.healthPickups[ eHealthPickupType.SND_BOMB ] <- healthPickup
-	}
-	
-	healthKitUseOrder.append(eHealthPickupType.SND_BOMB)
 	healthKitUseOrder.append(eHealthPickupType.SHIELD_LARGE)
 	healthKitUseOrder.append(eHealthPickupType.SHIELD_SMALL)
 	healthKitUseOrder.append(eHealthPickupType.COMBO_FULL)
@@ -1790,16 +1781,6 @@ int function SURVIVAL_AddToPlayerInventory( entity player, string ref, int count
 		{
 			SetPlayerInventory( player, playerInventory )
 
-			if( Gamemode() == eGamemodes.fs_snd )
-			{
-				foreach ( func in file.healingItemChangeCallbacks )
-					func( player, SURVIVAL_GetPlayerInventory( player ) )
-						
-				PerfEnd( PerfIndexServer.AddToInventory )
-				
-				return numAdded
-			}
-
 			if ( data.lootType == eLootType.HEALTH )
 			{
 				int kitType = SURVIVAL_Loot_GetHealthPickupTypeFromRef( data.ref )
@@ -2007,6 +1988,24 @@ void function SURVIVAL_AddCallback_OnHealingItemCountChanged( void functionref( 
 	file.healingItemChangeCallbacks.append( callbackFunc )
 }
 #endif
+
+void function AddCallback_ShouldBlockSurvivalLootPickup( bool functionref( entity, entity, LootData ) callbackFunc )
+{
+	Assert( !file.ShouldBlockSurvivalLootPickupCallbacks.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldBlockSurvivalLootPickup" )
+	file.ShouldBlockSurvivalLootPickupCallbacks.append( callbackFunc )
+}
+
+void function AddCallback_ShouldBlockSurvivalPlayerValidState( bool functionref( entity ) callbackFunc )
+{
+	Assert( !file.ShouldBlockSurvivalPlayerValidStateCallbacks.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldBlockSurvivalPlayerValidState" )
+	file.ShouldBlockSurvivalPlayerValidStateCallbacks.append( callbackFunc )
+}
+
+void function AddCallback_ShouldSuppressSurvivalAutoPickupOrdnance( bool functionref() callbackFunc )
+{
+	Assert( !file.ShouldSuppressSurvivalAutoPickupOrdnanceCallbacks.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldSuppressSurvivalAutoPickupOrdnance" )
+	file.ShouldSuppressSurvivalAutoPickupOrdnanceCallbacks.append( callbackFunc )
+}
 
 bool function SURVIVAL_IsKnownLootItem( entity item )
 {
@@ -2865,14 +2864,11 @@ bool function SURVIVAL_PlayerAllowedToPickup( entity player, entity pickup = nul
 	if(IsValid(pickup))
 	{
 		LootData data = SURVIVAL_Loot_GetLootDataByIndex( pickup.GetSurvivalInt() )
-		
-		if(data.ref == "snd_bomb" && player.GetTeam() != Sh_GetAttackerTeam())
+
+		foreach ( callbackFunc in file.ShouldBlockSurvivalLootPickupCallbacks )
 		{
-			#if CLIENT
-			if(player.GetTeam() == Sh_GetDefenderTeam())
-				SND_HintCatalog(7, 0)
-			#endif
-			return false
+			if ( callbackFunc( player, pickup, data ) )
+				return false
 		}
 	}
 
@@ -2900,8 +2896,11 @@ bool function PlayerInValidState( entity player )
 {
 	#if SERVER
 	//printt("PlayerInValidState NOT - ", !IsAlive( player ), player.ContextAction_IsActive(), Bleedout_IsBleedingOut( player ), SURVIVAL_IsPlayerCarryingLoot( player ))
-	if( Playlist() == ePlaylists.fs_haloMod_oddball && GetBallCarrier() == player || Playlist() == ePlaylists.fs_dm_oddball && GetBallCarrier() == player || Playlist() == ePlaylists.fs_haloMod_ctf && GetGlobalNetEnt( "milFlag" ) == player || Playlist() == ePlaylists.fs_haloMod_ctf && GetGlobalNetEnt( "imcFlag" ) == player )
-		return false
+	foreach ( callbackFunc in file.ShouldBlockSurvivalPlayerValidStateCallbacks )
+	{
+		if ( callbackFunc( player ) )
+			return false
+	}
 	#endif
 
 	if ( !IsAlive( player ) )
@@ -3878,7 +3877,13 @@ void function SURVIVAL_UpdateIcons( string weaponName, string category )
 
 bool function SurvivalLoot_IsAutoPickupOrdnance( LootData data )
 {
-	return data.lootType == eLootType.ORDNANCE && GetCurrentPlaylistVarBool( "auto_pickup_ordnance", false ) && !Flowstate_IsHaloMode()
+	foreach ( callbackFunc in file.ShouldSuppressSurvivalAutoPickupOrdnanceCallbacks )
+	{
+		if ( callbackFunc() )
+			return false
+	}
+
+	return data.lootType == eLootType.ORDNANCE && GetCurrentPlaylistVarBool( "auto_pickup_ordnance", false )
 }
 
 bool function SurvivalLoot_CanUseFunction( entity player, entity ent )
@@ -4657,18 +4662,6 @@ bool function Survival_PickupItem( entity pickup, entity player, int pickupFlags
 
 			pickup.e.lastUseTime = Time()
 			
-			if( Gamemode() == eGamemodes.fs_snd && lootRef.lootData.ref == "snd_bomb" )
-			{
-				thread function () : (player)
-				{
-					wait 0.05
-
-					if(!IsValid(player)) return
-
-					player.ClientCommand("SetNextHealModType snd_bomb")
-					player.ClientCommand("SetSelectedConsumableTypeNetInt 6")
-				}()	
-			}
 		}
 	#elseif SERVER
 	if ( shouldDestroy || pickedUpAnything )
@@ -4687,18 +4680,6 @@ bool function Survival_PickupItem( entity pickup, entity player, int pickupFlags
 
 		SURVIVAL_PlayerPickedupItem( pickup, player, unitsPickedUp, as.action, pickupFlags, !shouldDestroy, deathBox )
 
-		if( Gamemode() == eGamemodes.fs_snd && lootRef.lootData.ref == "snd_bomb" )
-		{
-			thread function () : (player)
-			{
-				wait 0.05
-
-				if(!IsValid(player)) return
-
-				ClientCommand( player, "SetNextHealModType snd_bomb" )
-				ClientCommand( player, "SetSelectedConsumableTypeNetInt 6")
-			}()
-		}
 	}
 	#endif
 

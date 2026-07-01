@@ -174,11 +174,6 @@ struct
 //this is the global location for defining a mode that is 1v1 based
 const array<int> playlist1v1Types = 
 [
-	ePlaylists.fs_1v1,
-	ePlaylists.fs_lgduels_1v1,
-	ePlaylists.fs_vamp_1v1,
-	ePlaylists.fs_1v1_coaching,
-	ePlaylists.fs_scenarios
 ]
 
 const array<int> gamemode1v1Types = 
@@ -531,26 +526,20 @@ struct
 //
 void function PassivesAllowed_Init()
 {
-	const array<int> allowedPassiveGamemodes = 
+	const array<int> allowedPassiveGamemodes =
 	[
 		eGamemodes.SURVIVAL,
-		eGamemodes.WINTEREXPRESS,
-		eGamemodes.fs_dm
+		eGamemodes.WINTEREXPRESS
 	]
-	
-	const array<int> allowedPassivePlaylists = 
+
+	const array<int> allowedPassivePlaylists =
 	[
-		ePlaylists.fs_1v1,
-		ePlaylists.fs_scenarios,
 		ePlaylists.dev_default,
 		ePlaylists.survival_dev,
 		ePlaylists.winterexpress,
 		ePlaylists.survival_solos,
 		ePlaylists.survival_duos,
-		ePlaylists.survival,
-		ePlaylists.fs_rankupmapmovementpractice,
-		ePlaylists.fs_realistic_ttv,
-		ePlaylists.fs_grapples_n_guns
+		ePlaylists.survival
 	]
 
 	bool result = ( allowedPassiveGamemodes.contains( Gamemode() ) && allowedPassivePlaylists.contains( Playlist() ) )
@@ -580,29 +569,15 @@ void function TrackerSupportedMode_Init()
 	
 	const array<int> supportedTrackerPlaylists = 
 	[
-		ePlaylists.fs_1v1,
-		ePlaylists.fs_dm,
-		ePlaylists.fs_tdm,
-		ePlaylists.fs_vamp_1v1,
-		ePlaylists.fs_lgduels_1v1,
-		ePlaylists.fs_scenarios,
 		ePlaylists.survival,
 		ePlaylists.SURVIVAL,
-		ePlaylists.fs_haloMod,
-		ePlaylists.fs_haloMod_oddball,
-		ePlaylists.fs_haloMod_ctf,
 		ePlaylists.survival_solos,
-		ePlaylists.fs_dm_fast_instagib,
-		ePlaylists.fs_snd,
-		ePlaylists.fs_realistic_ttv
-		ePlaylists.fs_grapples_n_guns
-		//ePlaylists.survival_duos,
-		//ePlaylists.survival_trios,
+		ePlaylists.survival_duos,
+		ePlaylists.survival_trios
 	]
 
 	array<int> supportedTrackerGamemodes = 
 	[
-		eGamemodes.fs_dm,
 		eGamemodes.CUSTOM_CTF,
 		eGamemodes.SURVIVAL
 	]
@@ -634,12 +609,7 @@ void function TrackerSupportedMode_Init()
 //
 void function PlayerRespawnModes_Init()
 {
-	const array<int> playerRespawnModes = 
-	[
-		ePlaylists.fs_movementrecorder
-	]
-	
-	modeSettings.playerDoesRespawn = ( IsFiringRangeGameMode() || playerRespawnModes.contains( Playlist() ) )
+	modeSettings.playerDoesRespawn = IsFiringRangeGameMode()
 }
 
 //
@@ -662,28 +632,12 @@ void function MapHasTrain_Init()
 //
 void function GamemodeHasSinglePlayerChampion()
 {
-	const array<int> singlePlayerChampionPlaylists =
-	[
-		ePlaylists.fs_scenarios,
-		ePlaylists.fs_1v1,
-		ePlaylists.fs_realistic_ttv
-	]
-	
-	modeSettings.bSinglePlayerChampion = singlePlayerChampionPlaylists.contains( Playlist() )
+	modeSettings.bSinglePlayerChampion = false
 }
 
 void function IsHaloGamemode_Init()
 {
-	const array<int> haloPlaylists =
-	[
-		ePlaylists.fs_haloMod,
-		ePlaylists.fs_haloMod_ctf,
-		ePlaylists.fs_haloMod_oddball,
-		ePlaylists.fs_haloMod_survival
-	]
-	
-	bool result = GetCurrentPlaylistVarBool( "is_halo_gamemode", false ) || haloPlaylists.contains( Playlist() )
-	modeSettings.bIsHaloGamemode = result
+	modeSettings.bIsHaloGamemode = GetCurrentPlaylistVarBool( "is_halo_gamemode", false )
 }
 
 void function Is4DGamemode_Init()
@@ -695,14 +649,7 @@ void function Is4DGamemode_Init()
 
 void function RagdollsDisabled_Init()
 {
-	const array<int> playlistDisablesRagdolls =
-	[
-		ePlaylists.fs_dm_fast_instagib,
-		ePlaylists.fs_lgduels_1v1	
-	]
-	
-	bool result = Flowstate_IsHaloMode() || playlistDisablesRagdolls.contains( Playlist() )
-	modeSettings.bRagdollsDisabled = result
+	modeSettings.bRagdollsDisabled = Flowstate_IsHaloMode()
 }
 
 //////////////////////////////////////////
@@ -714,11 +661,6 @@ void function RagdollsDisabled_Init()
 
 bool function Flowstate_PassivesAllowedForMode()
 {
-	#if !UI
-		if( !Flowstate_GivePassive() )
-			return false
-	#endif
-	
 	#if DEVELOPER && PRINT_GAMEMODE_DEBUGS
 		if( !modeSettings.passivesAllowed ){ printt("PRINT_GAMEMODE_DEBUGS: Gamemode not defined as allowed for passives in: sh_mapname_playlist_gamemode_enums.gnut") }
 	#endif 

@@ -75,6 +75,13 @@ global function Loot_IsStandardSurvivalLootEnabled
 global function AddCallback_OnPlayerWeaponAttachmentChanged
 global function RemoveCallback_OnPlayerWeaponAttachmentChanged 
 
+global function AddCallback_OnSurvivalPlayerPickedupItem
+global function AddCallback_ShouldAllowSurvivalBackpackItemDrop
+global function AddCallback_ShouldHandleSurvivalBackpackItemDrop
+global function AddCallback_ShouldSkipSurvivalDeathDropInventoryRef
+global function AddCallback_ShouldSkipSurvivalLootPhysicsDisabledCallback
+global function AddCallback_ShouldUseSurvivalLootHeavyPhysics
+
 global function GetGroundPosition
 
 const int GIVE_FULL_AMMO_MARKER = 1337
@@ -150,13 +157,6 @@ global struct LootThrowData
 	float throwScale
 }
 
-const array<int> nonLootMoveModes = [
-	ePlaylists.fs_snd,
-	ePlaylists.fs_haloMod_ctf,
-	ePlaylists.fs_haloMod_oddball,
-	ePlaylists.fs_haloMod
-]
-
 struct {
 	array<LootZone> lootZones
 	LootZone hotZone
@@ -187,6 +187,12 @@ struct {
 	array<entity> playersThatShouldForceUseSafeSpotForDeathBox
 	
 	array<void functionref( entity, entity, string, string )> Callbacks_OnPlayerWeaponAttachmentChanged
+	array<void functionref( entity, entity, LootData, int, int, int, bool, entity )> Callbacks_OnSurvivalPlayerPickedupItem
+	array<bool functionref( entity, string )> Callbacks_ShouldAllowSurvivalBackpackItemDrop
+	array<bool functionref( entity, string )> Callbacks_ShouldHandleSurvivalBackpackItemDrop
+	array<bool functionref( entity, string )> Callbacks_ShouldSkipSurvivalDeathDropInventoryRef
+	array<bool functionref( entity )> Callbacks_ShouldSkipSurvivalLootPhysicsDisabledCallback
+	array<bool functionref( entity, entity, entity )> Callbacks_ShouldUseSurvivalLootHeavyPhysics
 	
 } file
 
@@ -547,7 +553,7 @@ bool function ClientCommand_PickupSurvivalItem( entity player, array<string> arg
 	if ( lootEnt.GetNetworkedClassName() != "prop_survival" )
 		return true
 
-	if ( !SURVIVAL_CanPlayerPickup( player, lootEnt ) && Gamemode() != eGamemodes.fs_aimtrainer )
+	if ( !SURVIVAL_CanPlayerPickup( player, lootEnt ) )
 		return true
 
 	entity deathBox = null
@@ -567,16 +573,6 @@ bool function ClientCommand_PickupSurvivalItem( entity player, array<string> arg
 		if ( !deathBox.GetLinkEntArray().contains( lootEnt ) )
 			return true
 		
-		if( Gamemode() == eGamemodes.fs_aimtrainer )
-		{
-			thread function() : (deathBox)
-			{
-				WaitFrame()
-				if(IsValid(deathBox))
-					deathBox.Destroy()
-			}()
-			return true
-		}
 	}
 
 	Survival_PickupItem( lootEnt, player, pickupFlags, deathBox )
@@ -690,12 +686,6 @@ void function SURVIVAL_PlaceGroundItems()
 	{
 		if( GetEditorClass( ent ) != "info_survival_weapon_location" )
 			continue
-
-		if( isScenariosMode() )
-		{
-			FS_Scenarios_SaveLocationFromLootSpawn( ent )
-			continue
-		}
 
 		if ( !settings.ground_loot_enable ) 
 		{
@@ -905,11 +895,6 @@ void function OnGroundLootSpawned( entity ent )
 	{
 		int count = SURVIVAL_Loot_GetLootDataByRef( itemRef ).countPerDrop
 		
-		if( Playlist() == ePlaylists.fs_haloMod_survival && SURVIVAL_Loot_GetLootDataByRef( itemRef ).lootType == eLootType.AMMO )
-		{
-			count *= 2
-		}
-		
 		loot = SpawnGenericLoot( itemRef, newOrigin, <-1, -1, -1>, count )
 	}
 
@@ -1090,16 +1075,13 @@ bool function ClientCommand_Sur_DropEquipment( entity player, array<string> args
 				printt( "shield settings:", player.GetShieldHealth(), item.e.extraSurvivalProperty )
 			#endif
 			
-			if( itemData.ref == "armor_pickup_lv7" )
-				foreach ( sPlayer in GetPlayerArray() )
-					Remote_CallFunction_NonReplay( sPlayer, "Flowstate_UpdateRainbowShieldExtraProperty", item.GetEncodedEHandle(), item.e.extraSurvivalProperty )
 		}
 		
 		Inventory_SetPlayerEquipment( player, "", slotRef )
 
 		if ( itemData.lootType == eLootType.BACKPACK )
 		{
-			item.e.lootToAttachToBackpack = Flowstate_GetLootToRemoveFromBackpackLimit( player )
+			item.e.lootToAttachToBackpack = Survival_GetLootToRemoveFromBackpackLimit( player )
 		}
 		droppedItem = item
 	}
@@ -1114,7 +1096,7 @@ bool function ClientCommand_Sur_DropEquipment( entity player, array<string> args
 	return true
 }
  
-array<string> function Flowstate_GetLootToRemoveFromBackpackLimit( entity player )
+array<string> function Survival_GetLootToRemoveFromBackpackLimit( entity player )
 {
 	array<string> lootToRemove
 
@@ -1613,31 +1595,8 @@ void function SURVIVAL_PlayerPickedupItem( entity pickup, entity player, int uni
 
 	pickup.Signal( "OnItemPickup", { player = player } )
 
-	if( pickupData.ref == "snd_bomb" && Gamemode() == eGamemodes.fs_snd && GetGameState() == eGameState.Playing )
-	{
-		player.p.playerHasBomb = true
-		SetBombState(bombState.CARRIED)
-		SetBombEntity(null)
-		
-		#if DEVELOPER
-			printt( "new bomb carrier " + player + player.p.playerHasBomb )
-		#endif
-
-		foreach(sPlayer in GetPlayerArrayOfTeam( Sh_GetAttackerTeam() ))
-		{
-			if( !IsValid(sPlayer) || sPlayer == player ) continue
-			
-			Remote_CallFunction_NonReplay( sPlayer, "SND_HintCatalog_WithEntity", 0, player) //a player have the bomb
-		}
-		
-		Remote_CallFunction_NonReplay( player, "SND_HintCatalog", 14, 0 )
-	}
-	
-	if( pickupData.ref == "fs_ball" && GetGameState() == eGameState.Playing )
-	{
-		SetBallEntity( null )
-		SetBallCarrier( player )
-	}
+	foreach ( callbackFunc in file.Callbacks_OnSurvivalPlayerPickedupItem )
+		callbackFunc( player, pickup, pickupData, unitsPickedUp, pickupAction, pickupFlags, dontDestroy, deathBox )
 
 	// foreach ( callbackFunc in file.Callbacks_OnPlayerLootPickup )
 		// callbackFunc( player, pickup, ref, unitsPickedUp, !dontDestroy, deathBox, pickupFlags )
@@ -2521,15 +2480,6 @@ entity function SURVIVAL_GiveMainWeapon( entity player, entity pickup, array<str
 		// SetWeaponLockedSetFromLootTags( lootTags, newWeapon )
 	// }
 	
-	if( Gamemode() == eGamemodes.fs_duckhunt && newWeapon.GetWeaponClassName() == "mp_weapon_sniper" )
-		newWeapon.AddMod("duckhunt")
-		
-	if( Playlist() == ePlaylists.fs_9k && newWeapon.GetWeaponClassName() == "mp_weapon_sniper" )
-		newWeapon.AddMod("9k")
-	
-	if( newWeapon.GetWeaponClassName() == "mp_weapon_lightninggun" && Flowstate_IsFastInstaGib() )
-		newWeapon.AddMod( "noauto" )
-	
 	if( InfiniteAmmoEnabled() && newWeapon.UsesClipsForAmmo() ) //Flowstate infinite ammo
 	{
 		int clipCount = pickup.GetClipCount()
@@ -3005,15 +2955,6 @@ entity function SpawnGenericLoot( string ref, vector origin, vector overrideAngl
 	if ( lootData.lootType == eLootType.ARMOR )
 		ent.SetSurvivalProperty( SURVIVAL_GetArmorShieldCapacity( lootData.tier ) )
 
-	if( isHaloModWeaponFromRack && Flowstate_IsHaloMode() )
-	{
-		ent.SetScriptName( "flowstate_halo_mod_weapon" )
-	}
-	
-	if( Playlist() == ePlaylists.fs_haloMod_oddball && ref == "fs_ball" )
-	{
-		ent.SetScriptName( "fs_ball" )
-	}
 	DispatchSpawn( ent )
 
 	// MarkEntForCleanupOnRoundEnd( ent )
@@ -3227,7 +3168,7 @@ entity function SURVIVAL_CreateDeathBox( entity player, bool hasCard )
 		Highlight_ClearNeutralHighlight( box )
 	}
 
-	thread Flowstate_DeathboxPhysics( box, player.GetVelocity() )
+	thread SurvivalLoot_DeathboxPhysics( box, player.GetVelocity() )
 
 	return box
 }
@@ -3295,7 +3236,7 @@ entity function Survival_CreateDeathBox_Retail( vector origin, entity playerOwne
 	return box
 }
 
-void function Flowstate_DeathboxPhysics( entity deathbox, vector playerVelocity)
+void function SurvivalLoot_DeathboxPhysics( entity deathbox, vector playerVelocity)
 {
 	entity prop_physics = CreateEntity( "prop_physics" )
 
@@ -3588,7 +3529,7 @@ void function FakePhysicsThrow_NewTest( entity player, entity drop, entity drop2
 
 	physics.SetVelocity( velocity )
 
-	thread Flowstate_CheckFlagPhysics( drop, drop2, physics )
+	thread SurvivalLoot_CheckFlagPhysics( drop, drop2, physics )
 
 }
 
@@ -3625,11 +3566,11 @@ void function FakePhysicsThrow_NewTestBomb( entity player, entity drop, vector f
 
 	physics.SetVelocity( velocity )
 
-	thread Flowstate_CheckBombPhysics( drop, physics )
+	thread SurvivalLoot_CheckBombPhysics( drop, physics )
 
 }
 
-void function Flowstate_CheckFlagPhysics( entity drop, entity drop2, entity physics )
+void function SurvivalLoot_CheckFlagPhysics( entity drop, entity drop2, entity physics )
 {
 	EndSignal( drop, "OnDestroy" )
 	// EndSignal( physics, "OnDestroy" )
@@ -3685,7 +3626,7 @@ void function Flowstate_CheckFlagPhysics( entity drop, entity drop2, entity phys
 	}
 }
 
-void function Flowstate_CheckBombPhysics( entity drop, entity physics )
+void function SurvivalLoot_CheckBombPhysics( entity drop, entity physics )
 {
 	EndSignal( drop, "OnDestroy" )
 	// EndSignal( physics, "OnDestroy" )
@@ -3765,7 +3706,17 @@ void function FakePhysicsThrow_Retail( entity player, entity drop, vector vel, b
 
 	physicsEnt.SetVelocity( vel + baseVel )
 	
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival )
+	bool shouldUseHeavyPhysics = false
+	foreach ( callbackFunc in file.Callbacks_ShouldUseSurvivalLootHeavyPhysics )
+	{
+		if ( callbackFunc( player, drop, physicsEnt ) )
+		{
+			shouldUseHeavyPhysics = true
+			break
+		}
+	}
+
+	if( shouldUseHeavyPhysics )
 	{
 		physicsEnt.PhysicsSetDamping( 5.0, 100.0 )
 		thread PhysicsEntOnFirstCollision_Halo( physicsEnt )
@@ -3782,7 +3733,17 @@ void function FakePhysicsThrow_Retail( entity player, entity drop, vector vel, b
 
 	physicsEnt.e.lastAttacker = drop
 
-	if( !nonLootMoveModes.contains( Playlist() ) )
+	bool shouldSkipPhysicsDisabledCallback = false
+	foreach ( callbackFunc in file.Callbacks_ShouldSkipSurvivalLootPhysicsDisabledCallback )
+	{
+		if ( callbackFunc( drop ) )
+		{
+			shouldSkipPhysicsDisabledCallback = true
+			break
+		}
+	}
+
+	if( !shouldSkipPhysicsDisabledCallback )
 	{ 
 		AddEntityCallback_OnPhysicsDisabled( physicsEnt, SurvivalLoot_OnPhysicsDisabled )
 	}
@@ -4217,36 +4178,6 @@ entity function SURVIVAL_DropWeapon( entity player, entity dropWeapon, vector or
 	return drop
 }
 
-const array<string> fs_snd_drop_exclusions_array = [
-
-	"health_pickup_ultimate",
-	"health_pickup_combo_full",
-	"health_pickup_health_large",
-	"health_pickup_health_small",
-	"health_pickup_combo_large",
-	"health_pickup_combo_small",
-
-];
-
-bool function FlowstateCheckItemDropableFor__fs_snd( string ref, entity player )
-{
-	if( Gamemode() != eGamemodes.fs_snd )
-		return true
-		
-	if ( fs_snd_drop_exclusions_array.contains( ref ) )
-		return false
-	
-	if( ref == "snd_bomb" && player.p.playerIsPlantingBomb && GetGameState() == eGameState.Playing ) 
-		return false
-	
-	#if SERVER
-	if( ref == "snd_bomb" && IsValid( GetPlantedBombEntity() ) )
-		return false
-	#endif
-	
-	return true
-} 
-
 void function CodeCallback_OnPlayerAmmoPoolCountChanged( entity player, int type, int oldCount )
 {
 	string ref = AmmoType_GetRefFromIndex( type )
@@ -4296,13 +4227,16 @@ bool function SURVIVAL_DropBackpackItem( entity player, string item, int dropCou
 
 	LootData data = SURVIVAL_Loot_GetLootDataByRef( item )
 
-	if ( !FlowstateCheckItemDropableFor__fs_snd( item, player ) )
-		return false
-
-	if( item == "fs_ball" )
+	foreach ( callbackFunc in file.Callbacks_ShouldAllowSurvivalBackpackItemDrop )
 	{
-		Flowstate_ClientCommand_AttemptThrowOddball( player, [] )
-		return false
+		if ( !callbackFunc( player, item ) )
+			return false
+	}
+
+	foreach ( callbackFunc in file.Callbacks_ShouldHandleSurvivalBackpackItemDrop )
+	{
+		if ( callbackFunc( player, item ) )
+			return false
 	}
 	
 	int count = 0
@@ -4422,7 +4356,7 @@ void function SURVIVAL_AutoEquipOrdnanceFromInventory( entity player, bool shoul
 	// Warning( "SURVIVAL_AutoEquipOrdnanceFromInventory" )
 	#endif
 	
-	if( Flowstate_IsHaloMode() )
+	if( SurvivalLoot_ShouldUseCustomModeRules( player ) )
 		shouldSwitch = false
 	
 	string lootRef                                 = ""
@@ -4497,7 +4431,7 @@ void function SURVIVAL_AutoEquipOrdnanceFromInventory( entity player, bool shoul
 			}
 		}
 
-		if( Flowstate_IsHaloMode() )
+		if( SurvivalLoot_ShouldUseCustomModeRules( player ) )
 		{
 			player.TakeWeaponByEnt( player.GetNormalWeapon( WEAPON_INVENTORY_SLOT_ANTI_TITAN ) )
 			
@@ -4589,7 +4523,7 @@ void function SURVIVAL_EquipOrdnanceFromInventory( entity player, string item, b
 	if ( shouldRecord )
 		file.lastOrdnanceHeld[ player ] = item
 
-	if ( IsValid( heldOrdnance ) && heldOrdnance.GetWeaponClassName() == item && !Flowstate_IsHaloMode() )
+	if ( IsValid( heldOrdnance ) && heldOrdnance.GetWeaponClassName() == item && !SurvivalLoot_ShouldUseCustomModeRules( player ) )
 	{
 		entity activeWeapon = player.GetActiveWeapon( eActiveInventorySlot.mainHand )
 		if ( activeWeapon != heldOrdnance  )
@@ -4603,7 +4537,7 @@ void function SURVIVAL_EquipOrdnanceFromInventory( entity player, string item, b
 		bool wasActive      = heldOrdnance == activeWeapon && (activeWeapon != null)
 	
 		entity ordnance = null
-		if ( wasActive && !forceDontSwitch || wasActive && Flowstate_IsHaloMode() )
+		if ( wasActive && !forceDontSwitch || wasActive && SurvivalLoot_ShouldUseCustomModeRules( player ) )
 		{
 			ordnance = player.ReplaceActiveWeapon( eActiveInventorySlot.mainHand, item, ["survival_finite_ordnance"] )
 		}
@@ -4628,7 +4562,7 @@ void function SURVIVAL_EquipOrdnanceFromInventory( entity player, string item, b
 					AddRoundsToWeapon( player, ordnance, numStockpileToAdd )
 			}
 
-			if ( !wasActive && !forceDontSwitch && !Flowstate_IsHaloMode() )
+			if ( !wasActive && !forceDontSwitch && !SurvivalLoot_ShouldUseCustomModeRules( player ) )
 			{
 				player.SetActiveWeaponByName( eActiveInventorySlot.mainHand, ordnance.GetWeaponClassName() )
 			}
@@ -4650,6 +4584,52 @@ void function Loot_AddCallback_OnPlayerLootPickupRetail( void functionref(entity
 {
 	Assert( !file.Callbacks_OnPlayerLootPickup.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with Loot_AddCallback_OnPlayerLootPickup" )
 	file.Callbacks_OnPlayerLootPickup.append( callbackFunc )
+}
+
+void function AddCallback_OnSurvivalPlayerPickedupItem( void functionref( entity, entity, LootData, int, int, int, bool, entity ) callbackFunc )
+{
+	Assert( !file.Callbacks_OnSurvivalPlayerPickedupItem.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_OnSurvivalPlayerPickedupItem" )
+	file.Callbacks_OnSurvivalPlayerPickedupItem.append( callbackFunc )
+}
+
+void function AddCallback_ShouldAllowSurvivalBackpackItemDrop( bool functionref( entity, string ) callbackFunc )
+{
+	Assert( !file.Callbacks_ShouldAllowSurvivalBackpackItemDrop.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldAllowSurvivalBackpackItemDrop" )
+	file.Callbacks_ShouldAllowSurvivalBackpackItemDrop.append( callbackFunc )
+}
+
+void function AddCallback_ShouldHandleSurvivalBackpackItemDrop( bool functionref( entity, string ) callbackFunc )
+{
+	Assert( !file.Callbacks_ShouldHandleSurvivalBackpackItemDrop.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldHandleSurvivalBackpackItemDrop" )
+	file.Callbacks_ShouldHandleSurvivalBackpackItemDrop.append( callbackFunc )
+}
+
+void function AddCallback_ShouldSkipSurvivalDeathDropInventoryRef( bool functionref( entity, string ) callbackFunc )
+{
+	Assert( !file.Callbacks_ShouldSkipSurvivalDeathDropInventoryRef.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldSkipSurvivalDeathDropInventoryRef" )
+	file.Callbacks_ShouldSkipSurvivalDeathDropInventoryRef.append( callbackFunc )
+}
+
+void function AddCallback_ShouldSkipSurvivalLootPhysicsDisabledCallback( bool functionref( entity ) callbackFunc )
+{
+	Assert( !file.Callbacks_ShouldSkipSurvivalLootPhysicsDisabledCallback.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldSkipSurvivalLootPhysicsDisabledCallback" )
+	file.Callbacks_ShouldSkipSurvivalLootPhysicsDisabledCallback.append( callbackFunc )
+}
+
+void function AddCallback_ShouldUseSurvivalLootHeavyPhysics( bool functionref( entity, entity, entity ) callbackFunc )
+{
+	Assert( !file.Callbacks_ShouldUseSurvivalLootHeavyPhysics.contains( callbackFunc ), "Already added " + string( callbackFunc ) + " with AddCallback_ShouldUseSurvivalLootHeavyPhysics" )
+	file.Callbacks_ShouldUseSurvivalLootHeavyPhysics.append( callbackFunc )
+}
+
+bool function SurvivalLoot_ShouldUseCustomModeRules( entity player )
+{
+	return false
+}
+
+bool function SurvivalLoot_ShouldFilterCustomModeDeathDropRefs( entity player )
+{
+	return false
 }
 
 void function SURVIVAL_RemoveSpecificItemFromPlayerInventory( entity player, string ref, int count )
@@ -4950,19 +4930,6 @@ void function SURVIVAL_Death_DropLoot_Internal( entity player, entity attacker, 
 	if ( player.IsPlayback() )
 		return
 
-	if( isScenariosMode() )
-	{
-		scenariosGroupStruct ornull group = FS_Scenarios_ReturnGroupForPlayer(player)
-		
-		if( group != null )
-		{
-			expect scenariosGroupStruct( group )
-			
-			if( IsValid( group ) )
-				EndSignal( group.dummyEnt, "FS_Scenarios_GroupFinished" ) //Cafe
-		}
-	}
-
 	bool dropBox = settings.deathbox_ondeath_enabled
 
 	vector vOffset         = <0, 0, 32>
@@ -5153,7 +5120,7 @@ void function SURVIVAL_Death_DropLoot_Internal( entity player, entity attacker, 
 	int itemFrameCount = 0
 	
 	//Todo: Create separate loot dropper function for halomode. 
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival )
+	if( SurvivalLoot_ShouldFilterCustomModeDeathDropRefs( player ) )
 		RemoveRefs( VALID_FOR_HALO, playerWeapons )
 		
 	for ( int i = 0; i < playerWeapons.len(); i++ )
@@ -5177,7 +5144,7 @@ void function SURVIVAL_Death_DropLoot_Internal( entity player, entity attacker, 
 	}
 
 	//Todo: Create separate loot dropper function for halomode. 
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival )
+	if( SurvivalLoot_ShouldFilterCustomModeDeathDropRefs( player ) )
 		RemoveRefs( VALID_FOR_HALO, playerEquipment )
 
 	foreach ( itemName in playerEquipment )
@@ -5259,14 +5226,24 @@ void function SURVIVAL_Death_DropLoot_Internal( entity player, entity attacker, 
 	}
 
 	//Todo: Create separate loot dropper function for halomode. 
-	if( Flowstate_IsHaloMode() && Playlist() != ePlaylists.fs_haloMod_survival )
+	if( SurvivalLoot_ShouldFilterCustomModeDeathDropRefs( player ) )
 		RemoveRefs_Loot( VALID_FOR_HALO, playerInventory )
 		
 	foreach ( invItem in playerInventory )
 	{
 		LootData data   = SURVIVAL_Loot_GetLootDataByIndex( invItem.type )
 		
-		if( Gamemode() == eGamemodes.fs_snd && data.ref == "snd_bomb" )
+		bool shouldSkipDeathDropInventoryRef = false
+		foreach ( callbackFunc in file.Callbacks_ShouldSkipSurvivalDeathDropInventoryRef )
+		{
+			if ( callbackFunc( player, data.ref ) )
+			{
+				shouldSkipDeathDropInventoryRef = true
+				break
+			}
+		}
+
+		if ( shouldSkipDeathDropInventoryRef )
 			continue
 		
 		bool mergeItems = data.inventorySlotCount > 1 || invItem.count > 1
@@ -5291,7 +5268,7 @@ void function SURVIVAL_Death_DropLoot_Internal( entity player, entity attacker, 
 	}
 
 	//Todo: Create separate loot dropper function for halomode. 
-	if ( !Flowstate_IsHaloMode() && playerBackpack != "" && SURVIVAL_Loot_IsRefValid( playerBackpack ) )
+	if ( !SurvivalLoot_ShouldUseCustomModeRules( player ) && playerBackpack != "" && SURVIVAL_Loot_IsRefValid( playerBackpack ) )
 	{
 		savedOrigin = IsValid( player ) ? player.GetOrigin() + vOffset : savedOrigin
 		entity itemEnt = SpawnGenericLoot( playerBackpack, savedOrigin )
@@ -5486,20 +5463,7 @@ void function SURVIVAL_RefreshWeaponSkinAndModel( entity weapon, entity player )
 		ItemFlavor ornull weaponFlavor = GetWeaponItemFlavorByClass( weapon.GetWeaponClassName() )
 		
 		if( weaponFlavor != null )
-		{
-			array<int> weaponLegendaryIndexMap = FS_ReturnLegendaryModelMapForWeaponFlavor( expect ItemFlavor( weaponFlavor ) )
-
-			if( weaponLegendaryIndexMap.len() == 0 )
-				return
-
-			ItemFlavor ornull skinOrNull = GetItemFlavorByGUID( weaponLegendaryIndexMap[0] ) //default skin
-			if ( skinOrNull != null )
-			{
-				ItemFlavor skin = expect ItemFlavor( skinOrNull )
-				Assert( ItemFlavor_GetType( skin ) == eItemType.weapon_skin )
-				WeaponCosmetics_ApplyModelAndSkin( weapon, skin )
-			}
-		}
+			return
 	}
 }
 

@@ -148,6 +148,8 @@ global function ServerCallback_SatchelPlanted
 
 global function AddCallback_OnPlayerAddWeaponMod
 global function AddCallback_OnPlayerRemoveWeaponMod
+global function AddCallback_OnAddTrackedEnt
+global function AddCallback_ShouldSkipEMPGrenadeEffects
 
 global function CodeCallback_OnPlayerAddedWeaponMod
 global function CodeCallback_OnPlayerRemovedWeaponMod
@@ -260,6 +262,8 @@ struct
 
 	array<void functionref( entity, entity, string )> playerAddWeaponModCallbacks
 	array<void functionref( entity, entity, string )> playerRemoveWeaponModCallbacks
+	array<bool functionref( entity, entity )> addTrackedEntCallbacks
+	array<bool functionref( entity, var )> shouldSkipEMPGrenadeEffectsCallbacks
 } file
 
 global int HOLO_PILOT_TRAIL_FX
@@ -2664,35 +2668,10 @@ void function PROTO_InitTrackedProjectile( entity projectile )
 
 void function AddToTrackedEnts( entity player, entity ent )
 {
-	if( isScenariosMode() )
-	{
-		scenariosGroupStruct ornull group = FS_Scenarios_ReturnGroupForPlayer(player)
+	if ( RunAddTrackedEntCallbacks( player, ent ) )
+		return
 
-		bool iLoveMkos = false
-		
-		if( group != null )
-		{
-			expect scenariosGroupStruct( group )
-			
-			if( group.isValid && !group.IsFinished && group.trackedEntsArrayIndex > -1 )
-			{
-				AddToScriptManagedEntArray( group.trackedEntsArrayIndex, ent )
-				
-				#if DEVELOPER
-					printt( "tracked ent added to scenarios group managed ent array", group.trackedEntsArrayIndex, ent )
-				#endif
-			} else
-				iLoveMkos = true
-		} else
-			iLoveMkos = true
-			
-		if( iLoveMkos )
-		{
-			if( IsValid( ent ) ) //group does not exist anymore.. Cafe
-				ent.Destroy()
-		}
-	} 
-	else
+	if( IsValid( ent ) )
 	{
 		AddToScriptManagedEntArray( player.s.activeTrapArrayId, ent )
 	}
@@ -3800,7 +3779,7 @@ void function EMPGrenade_AffectsAccuracy( entity npcTitan )
 
 void function EMPGrenade_EffectsPlayer( entity player, var damageInfo )
 {
-	if( Flowstate_IsHaloMode() )
+	if( ShouldSkipEMPGrenadeEffects( player, damageInfo ) )
 		return
 	
 	player.Signal( "OnEMPPilotHit" )
@@ -4381,6 +4360,40 @@ void function AddCallback_OnPlayerAddWeaponMod( void functionref( entity, entity
 void function AddCallback_OnPlayerRemoveWeaponMod( void functionref( entity, entity, string ) callbackFunc )
 {
 	file.playerRemoveWeaponModCallbacks.append( callbackFunc )
+}
+
+void function AddCallback_OnAddTrackedEnt( bool functionref( entity, entity ) callbackFunc )
+{
+	Assert( !file.addTrackedEntCallbacks.contains( callbackFunc ) )
+	file.addTrackedEntCallbacks.append( callbackFunc )
+}
+
+void function AddCallback_ShouldSkipEMPGrenadeEffects( bool functionref( entity, var ) callbackFunc )
+{
+	Assert( !file.shouldSkipEMPGrenadeEffectsCallbacks.contains( callbackFunc ) )
+	file.shouldSkipEMPGrenadeEffectsCallbacks.append( callbackFunc )
+}
+
+bool function RunAddTrackedEntCallbacks( entity player, entity ent )
+{
+	foreach ( bool functionref( entity, entity ) callbackFunc in file.addTrackedEntCallbacks )
+	{
+		if ( callbackFunc( player, ent ) )
+			return true
+	}
+
+	return false
+}
+
+bool function ShouldSkipEMPGrenadeEffects( entity player, var damageInfo )
+{
+	foreach ( bool functionref( entity, var ) callbackFunc in file.shouldSkipEMPGrenadeEffectsCallbacks )
+	{
+		if ( callbackFunc( player, damageInfo ) )
+			return true
+	}
+
+	return false
 }
 
 

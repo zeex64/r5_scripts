@@ -3378,9 +3378,6 @@ void function UI_UpdateOpenMenuButtonCallbacks_Spectate( int newLifeState, bool 
 	{
 		if ( shouldCloseMenu )
 			RunClientScript( "CloseCharacterSelectNewMenu" )
-
-		if ( shouldCloseMenu )
-			CloseFRChallengesSettingsWpnSelector()
 	}
 }
 
@@ -3460,7 +3457,6 @@ void function WinterExpress_UpdateOpenMenuButtonCallbacks_Gameplay( bool isLegen
 		}
 
 		DeregisterConCommandTriggeredCallback( "+offhand4", WinterExpress_CL_TryOpenLoadoutSelect )
-		RunUIScript( "CloseFRChallengesSettingsWpnSelector" )
 
 		file.OpenMenuGameplayButtonCallbackRegistered = false
 	}
@@ -3524,9 +3520,6 @@ void function ServerCallback_CL_UpdateCurrentLoadoutHUD()
 // Open the Loadout Selection Menu
 void function WinterExpress_CL_TryOpenLoadoutSelect( var button )
 {
-	// if ( !IsUsingLoadoutSelectionSystem() )
-		// return
-
 	entity player = GetLocalClientPlayer()
 
 	if ( !IsValid( player ) )
@@ -3534,8 +3527,6 @@ void function WinterExpress_CL_TryOpenLoadoutSelect( var button )
 
 	if ( GetGameState() != eGameState.Playing )
 		return
-
-	OpenFRChallengesSettingsWpnSelector()
 }
 
 void function OnWaitingForPlayers_Client()

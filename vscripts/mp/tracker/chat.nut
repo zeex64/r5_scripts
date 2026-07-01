@@ -110,45 +110,10 @@ void function RegisterAllChatCommands() //if chat commands enabled.
 	Commands_Register( "!aa", cmd_aa, [ "/aa", "\\aa" ] )
 	Commands_Register( "!inputs", cmd_inputs, [ "/inputs", "\\inputs" ] )
 	
-	if( Flowstate_EnableReporting() )
-		Commands_Register( "!cringe", cmd_cringe, ["/cringe", "\\cringe", "!report", "/report", "\\report" ] )
-	
 	if( settings.bLockableServer )
 	{
 		Commands_Register( "!lock", cmd_lock, [ "/lock", "\\lock" ] )
 		Commands_Register( "!unlock", cmd_unlock, [ "/unlock", "\\unlock" ] )
-	}
-	
-	//game varient
-	switch( Playlist() )
-	{
-		case ePlaylists.fs_scenarios:
-			Commands_Register( "!rest", cmd_rest, [ "/rest", "\\rest" ] )
-			Commands_Register( "!team", cmd_team, [ "/team", "\\team" ] )
-		break 
-			
-		case ePlaylists.fs_1v1:
-		case ePlaylists.fs_lgduels_1v1:
-		case ePlaylists.fs_vamp_1v1:		
-			Commands_Register( "!wait", cmd_wait, [ "/wait", "\\wait" ] )
-			Commands_Register( "!rest", cmd_rest, [ "/rest", "\\rest" ] )
-			Commands_Register( "!info", cmd_info, [ "/info", "\\info" ] )
-			
-			if( GetCurrentPlaylistVarBool( "enable_challenges", true ) )
-			{
-					Commands_Register( "!chal", cmd_chal, [ "/chal", "\\chal", "!challenge", "/challenge", "\\challenge" ] )
-					Commands_Register( "!accept", cmd_accept, [ "/accept", "\\accept" ] )
-					Commands_Register( "!list", cmd_list, [ "/list", "\\list" ] )
-					Commands_Register( "!end", cmd_end, [ "/end", "\\end" ] )
-					Commands_Register( "!remove", cmd_remove, [ "/remove", "\\remove" ] )
-					Commands_Register( "!clear", cmd_clear, [ "/clear", "\\clear" ] )
-					Commands_Register( "!revoke", cmd_revoke, [ "/revoke", "\\revoke" ] )
-					Commands_Register( "!cycle", cmd_cycle, [ "/cycle", "\\cycle" ] )
-					Commands_Register( "!swap", cmd_swap, [ "/swap", "\\swap" ] )
-					Commands_Register( "!legend", cmd_legend, [ "/legend", "\\legend" ] )
-					Commands_Register( "!outlist", cmd_outlist, [ "/outlist", "\\outlist" ] )
-			}
-		break 
 	}
 }
 
@@ -159,73 +124,15 @@ void function RegisterAllChatCommands() //if chat commands enabled.
 const MAX_REPORTS_ALLOWED_PER_MAP = 5 
 void function cmd_cringe( string tag, array<string> args, entity activator )
 {
-	activator.p.submitCringeCount++	
-	
-	if( activator.p.submitCringeCount >= MAX_REPORTS_ALLOWED_PER_MAP )
-	{
-		Message( activator, "Too many reports", "Please limit reports per match to as needed." )
-		return
-	}
-	
-	entity previousPlayer = activator.p.lastOpponent	
-	if( IsValid( previousPlayer ) ) // && ( previousPlayer.p.lastOpponent == activator ) ) //we may want to omit opposition check ( the && expression #2), could be an exploit where enemy quickly finishes next player during the /cringe, and by this time the check would fail if opposition was fast enough in their next fight.
-	{
-		string argReason
-		if( args.len() > 1 )
-		{
-			args.remove( 0 ) //the command "cringe" 
-			argReason = args.join( " " ) //the rest of the string after the command
-			
-			string regex = "^[A-Za-z0-9_ \\[\\]\\(\\):;,\\'\\\"*&^%$#@!+=?.|]*$"
-			if( !IsSafeString( argReason, 255, regex ) )
-			{
-				printt( "Unsafe reason string by: ", activator )
-				argReason = "emptied"
-			}
-		}
-		
-		CringeReport cringe
-		cringe.cringedOID = previousPlayer.p.UID
-		cringe.cringedName = previousPlayer.p.name 
-		cringe.reason = argReason
-
-		previousPlayer.p.cringedCount++
-		activator.p.cringeDataReports.append( cringe )
-		
-		Message( activator, "Thanks, Report Receieved", "We receieved your report as: \n\n" + argReason )
-	}
-	else 
-	{
-		Message( activator, "Opponent Left" )
-	}
 }
 
 
 void function cmd_wait( string tag, array<string> args, entity activator )
 {
-	args.remove( 0 )
-	CC_1v1_IBMM( activator, args )
 }
 
 void function cmd_rest( string tag, array<string> args, entity activator )
 {
-	if( !Gamemode1v1_IsRestEnabled() )
-		return
-		
-	switch( Playlist() )// only two varients use rest, as it was a 1v1 feature originally.
-	{
-		case ePlaylists.fs_scenarios:
-			
-			FS_Scenarios_ClientCommand_Rest( activator, args )
-			break
-			
-		case ePlaylists.fs_1v1:
-		case ePlaylists.fs_lgduels_1v1:
-		case ePlaylists.fs_vamp_1v1:
-		
-			ClientCommand_Maki_SoloModeRest( activator, args )	
-			break
-	}
 }
 
 void function cmd_info( string tag, array<string> args, entity activator )
@@ -255,68 +162,46 @@ void function cmd_inputs( string tag, array<string> args, entity activator )
 
 void function cmd_chal( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "chal" //set client command to chal switch arg
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_accept( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "accept"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_list( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "list"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_end( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "end"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_remove( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "remove"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_clear( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "clear"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_revoke( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "revoke"
-	ClientCommand_mkos_challenge( activator, args )	
 }
 
 void function cmd_cycle( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "cycle"
-	ClientCommand_mkos_challenge( activator, args )	
 }
 
 void function cmd_swap( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "swap"	
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_legend( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "legend"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_outlist( string tag, array<string> args, entity activator )
 {
-	args[ 0 ] = "outlist"
-	ClientCommand_mkos_challenge( activator, args )
 }
 
 void function cmd_lock( string tag, array<string> args, entity activator )
@@ -343,7 +228,6 @@ void function UnlockOrLockServer( entity activator, string state )
 
 void function cmd_team( string tag, array<string> args, entity activator )
 {
-	FS_Scenarios_CustomTeamCmd( activator, args )
 }
 
 /////////////
@@ -1262,10 +1146,7 @@ void function SetUnmuteTime_Raw( entity player, int timestamp )
 
 bool function IsTimeInSameMatch( int timestamp )
 {
-	if( ( Tracker_GetStartUnixTime() + ( FlowState_RoundTime() * Flowstate_AutoChangeLevelRounds() ) ) > timestamp )
-		return true
-		
-	return false
+	return timestamp >= Tracker_GetStartUnixTime()
 }
 
 int function GetEntityUnmuteTimestamp( entity player )

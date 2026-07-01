@@ -433,7 +433,10 @@ void function WorldAssets_RegisterAudioGroup( string name, bool interupt = true,
 	if( groupLocOrNull != null )
 		groupLoc = expect LocPair ( groupLocOrNull )
 	else 
-		groupLoc = NewLocPair( ZERO_VECTOR, ZERO_VECTOR )
+	{
+		groupLoc.origin = ZERO_VECTOR
+		groupLoc.angles = ZERO_VECTOR
+	}
 
 	WorldAssets_RegisterGroup
 	(
